@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Aditya Salunkhe
-// Runs wasmdroid on this computer: node local/run.mjs [--all] [--relay-log FILE]
+// Runs wasmdroid on this computer: node local/run.mjs [--camera] [--all] [--relay-log FILE]
 // The first run downloads the release's files (local/release.json: the page, the Android image and the 1080 x 4 CPUs
 // phone) into local-data/, checks each one's SHA-256 and unpacks the page; then it serves the page on
 // http://127.0.0.1:8497 with the phone's internet through this computer's own connection (serve-local.mjs, wisp.mjs).
 // Later runs download nothing. The other phones download when the page asks for one; --all downloads them all now.
 // WASMDROID_RELEASE=<folder or URL>: where the release's files come from instead of the GitHub release.
+// --camera: build the optional Android 17 camera files if missing, then show the camera control.
 // --relay-log FILE: each internet connection the phone opens (host and port), or refuses, appended to FILE.
 // Node 22 or later, no packages.
 import { createHash } from "node:crypto";
@@ -31,13 +32,13 @@ const release = JSON.parse(readFileSync(path.join(HERE, "release.json"), "utf8")
 
 let args;
 try {
-	args = parseArgs({ options: { all: { type: "boolean" }, "relay-log": { type: "string" }, help: { type: "boolean", short: "h" } } }).values;
+	args = parseArgs({ options: { camera: { type: "boolean" }, all: { type: "boolean" }, "relay-log": { type: "string" }, help: { type: "boolean", short: "h" } } }).values;
 } catch (e) {
-	console.error(`${e.message}\nusage: node local/run.mjs [--all] [--relay-log FILE]`);
+	console.error(`${e.message}\nusage: node local/run.mjs [--camera] [--all] [--relay-log FILE]`);
 	process.exit(2);
 }
 if (args.help) {
-	console.log(readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n").slice(2, 10).map((l) => l.replace(/^\/\/ ?/, "")).join("\n"));
+	console.log(readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n").slice(2, 11).map((l) => l.replace(/^\/\/ ?/, "")).join("\n"));
 	process.exit(0);
 }
 const from = process.env.WASMDROID_RELEASE || release.url;
@@ -206,6 +207,16 @@ function unpackPage() {
 	return site;
 }
 
+const camera = path.join(DATA, "camera.tar");
+if (args.camera && !existsSync(camera)) {
+	const { spawnSync } = await import("node:child_process");
+	const result = spawnSync("bash", [path.resolve(HERE, "../camera/prepare.sh")], { stdio: "inherit" });
+	if (result.error || result.status !== 0) {
+		console.error("Could not build camera support. See camera/README.md for prerequisites.");
+		process.exit(1);
+	}
+}
+
 // First: the page, the image and the first phone (every phone with --all).
 const now = [release.page, release.image, ...(args.all ? release.phones : release.phones.slice(0, 1)).flatMap((p) => p.files)];
 const missing = [];
@@ -310,7 +321,7 @@ const bucket = {
 
 const relayLog = args["relay-log"] ? (m) => appendFileSync(args["relay-log"], `${new Date().toISOString()} ${m}\n`) : undefined;
 try {
-	await serveLocal({ site, port: PORT, bucket, relayLog });
+	await serveLocal({ site, port: PORT, bucket, relayLog, camera: args.camera ? camera : undefined });
 } catch (e) {
 	console.error(e.code === "EADDRINUSE" ? `127.0.0.1:${PORT} is in use: is wasmdroid already running?` : e.message);
 	process.exit(1);

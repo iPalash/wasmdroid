@@ -11,6 +11,10 @@ For the wasmdroid mascot, where it is modelled on the Android robot: The Android
 
 Android 15, 16 and 17 (LineageOS 22.2, 23.2 and 24) running entirely in a browser tab: https://wasmdroid.dev
 
+**This fork adds an optional browser webcam for local Android 17.** Run `node local/run.mjs --camera`
+after [installing the camera build prerequisites](camera/README.md). Android apps can open the webcam
+through Camera2 as an external camera. The hosted site and the default local run are unchanged.
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/page-dark.png">
@@ -138,7 +142,7 @@ wasmdroid also runs on your own computer, from the files of a GitHub release.
 You need Node.js 22 or later, about 1.4 GB of free disk (2.2 GB with every phone), and Chrome, Edge, Firefox or Opera.
 
 ```
-git clone https://github.com/Aditya1404Sal/wasmdroid
+git clone https://github.com/iPalash/wasmdroid
 cd wasmdroid
 node local/run.mjs
 ```

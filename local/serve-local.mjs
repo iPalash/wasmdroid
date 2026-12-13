@@ -175,10 +175,21 @@ async function sharePlain(req, res, port) {
  *   sets    the snapshot sets folder (<resolution>/<look>/home.kwsnap.gz ...), for the default bucket
  *   image   the android.erofs image, for the default bucket
  *   bucket  the Worker's bucket instead of the default one over `sets` and `image`
+ *   camera   optional local Android 17 camera archive
  *   relayLog(text)  each relay stream's CONNECT or refusal
  */
-export function serveLocal({ site, sets, image, port = 8497, bucket, relayLog } = {}) {
+export function serveLocal({ site, sets, image, port = 8497, bucket, relayLog, camera } = {}) {
 	const SITE = path.resolve(site);
+	// Keep the verified upstream release unchanged on disk. Only --camera
+	// serves these assets, all from loopback. Frames never go to this server.
+	const extra = new Map();
+	if (camera) {
+		const index = readFileSync(path.join(SITE, "index.html"), "utf8")
+			.replace("</body>", '<script type="module" src="/camera.mjs"></script></body>');
+		for (const url of ["/", "/index.html"]) extra.set(url, [index, MIME[".html"]]);
+		extra.set("/camera.mjs", [readFileSync(path.join(R, "camera/browser.mjs")), MIME[".mjs"]]);
+		extra.set("/camera.tar", [readFileSync(camera), "application/x-tar"]);
+	}
 	const env = { BUCKET: bucket ?? fileBucket(localFileFor(path.resolve(image), path.resolve(sets))), COOKIE_KEY };
 	const log = [];
 	const stats = { since: new Date().toISOString(), requests: 0, byPath: {} };
@@ -245,6 +256,12 @@ export function serveLocal({ site, sets, image, port = 8497, bucket, relayLog } 
 	function sendStatic(req, res, pathname) {
 		// The android page is also reachable at /android.html (the unkernel test tools use that path).
 		if (pathname === "/android.html") pathname = "/";
+		if (extra.has(pathname) && (req.method === "GET" || req.method === "HEAD")) {
+			const [body, type] = extra.get(pathname);
+			return reply(res, 200, req.method === "HEAD" ? undefined : body, type, {
+				...siteHeaders(pathname), "cache-control": "no-store", "content-length": Buffer.byteLength(body),
+			});
+		}
 		const hit = existsSync(SITE) ? staticFile(pathname) : null;
 		const base = { ...siteHeaders(pathname) };
 		if (!hit || (req.method !== "GET" && req.method !== "HEAD")) {
